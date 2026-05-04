@@ -1,0 +1,1538 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Rock Hill Production Map - Cirtec Medical</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+<style>
+:root {
+  --blue: #467db5;
+  --blue-dark: #365f8a;
+  --gold: #fcb532;
+  --coral: #e97764;
+  --teal: #6dbcba;
+  --bg: #0f0f0f;
+  --bg-card: #1a1a2e;
+  --bg-card-light: #222240;
+  --text: #f5f5f5;
+  --text-dim: #8888aa;
+  --green: #2ecc71;
+  --orange: #e67e22;
+  --red: #e74c3c;
+  --border: #2a2a4a;
+}
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: 'Inter', sans-serif; background: var(--bg); color: var(--text); overflow-x: hidden; min-height: 100vh; }
+.mono { font-family: 'JetBrains Mono', monospace; }
+
+/* Loading Screen */
+#loadingScreen {
+  position: fixed; inset: 0; z-index: 1000; background: var(--bg);
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  transition: opacity 0.5s;
+}
+#loadingScreen.hidden { opacity: 0; pointer-events: none; }
+.loader-ring {
+  width: 60px; height: 60px; border: 4px solid var(--border); border-top-color: var(--blue);
+  border-radius: 50%; animation: spin 1s linear infinite; margin-bottom: 20px;
+}
+.loader-title { font-size: 14px; color: var(--text-dim); letter-spacing: 2px; text-transform: uppercase; }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* Top Bar */
+#topBar {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 12px 24px; background: linear-gradient(135deg, #141428, #1a1a30);
+  border-bottom: 2px solid var(--blue); position: sticky; top: 0; z-index: 100;
+}
+.top-left { display: flex; align-items: center; gap: 16px; }
+.top-left .logo { font-size: 20px; font-weight: 700; color: var(--blue); letter-spacing: 1px; }
+.top-left .logo span { color: var(--text); font-weight: 300; }
+.top-left .separator { width: 1px; height: 24px; background: var(--border); }
+.top-left .page-title { font-size: 15px; color: var(--text-dim); font-weight: 400; }
+#backBtn {
+  display: none; background: none; border: 1px solid var(--border); color: var(--text-dim);
+  padding: 6px 14px; border-radius: 6px; cursor: pointer; font-size: 13px; font-family: 'Inter';
+  transition: all 0.2s;
+}
+#backBtn:hover { border-color: var(--blue); color: var(--text); }
+.top-center { display: flex; align-items: center; gap: 12px; }
+#simTime { font-family: 'JetBrains Mono'; font-size: 14px; color: var(--teal); }
+.top-right { display: flex; align-items: center; gap: 8px; }
+.ctrl-btn {
+  background: var(--bg-card); border: 1px solid var(--border); color: var(--text-dim);
+  padding: 5px 12px; border-radius: 5px; cursor: pointer; font-size: 12px; font-family: 'Inter';
+  transition: all 0.15s;
+}
+.ctrl-btn:hover { border-color: var(--blue); color: var(--text); }
+.ctrl-btn.active { background: var(--blue); border-color: var(--blue); color: #fff; }
+#progressWrap {
+  width: 200px; height: 4px; background: var(--border); border-radius: 2px; cursor: pointer;
+  position: relative;
+}
+#progressBar { height: 100%; background: var(--blue); border-radius: 2px; width: 0%; transition: width 0.3s; }
+
+/* Screens */
+.screen { display: none; padding: 24px; animation: fadeIn 0.3s; }
+.screen.active { display: block; }
+@keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+
+/* Plant Map */
+#plantMapScreen { max-width: 900px; margin: 0 auto; }
+.press-tile {
+  background: linear-gradient(145deg, var(--bg-card), #16162a);
+  border: 1px solid var(--border); border-radius: 12px; padding: 20px;
+  cursor: pointer; transition: all 0.25s; position: relative; overflow: hidden;
+}
+.press-tile:hover { border-color: var(--blue); transform: translateY(-2px); box-shadow: 0 8px 32px rgba(70,125,181,0.15); }
+.press-tile::before {
+  content: ''; position: absolute; top: 0; left: 0; right: 0; height: 3px;
+  background: var(--green); transition: background 0.3s;
+}
+.press-tile.manual::before { background: var(--orange); }
+
+.tile-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; }
+.tile-header h2 { font-size: 18px; font-weight: 600; }
+.tile-header h2 .press-num { color: var(--blue); }
+.tile-header h2 .press-type { color: var(--text-dim); font-weight: 400; font-size: 14px; margin-left: 8px; }
+.tile-header h2 .mold-info { color: var(--teal); font-size: 13px; margin-left: 8px; }
+.status-badge {
+  padding: 4px 14px; border-radius: 20px; font-size: 12px; font-weight: 600;
+  letter-spacing: 1px; text-transform: uppercase;
+}
+.status-badge.auto { background: rgba(46,204,113,0.15); color: var(--green); border: 1px solid rgba(46,204,113,0.3); }
+.status-badge.manual { background: rgba(230,126,34,0.15); color: var(--orange); border: 1px solid rgba(230,126,34,0.3); }
+
+.tile-timestamps { display: flex; gap: 24px; margin-bottom: 16px; font-size: 12px; color: var(--text-dim); }
+.tile-timestamps span { font-family: 'JetBrains Mono'; color: var(--text); margin-left: 6px; }
+
+.tile-section { margin-bottom: 14px; }
+.tile-section-title {
+  font-size: 11px; text-transform: uppercase; letter-spacing: 1.5px; color: var(--text-dim);
+  margin-bottom: 8px; padding-bottom: 4px; border-bottom: 1px solid var(--border);
+}
+.params-grid {
+  display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px;
+}
+.param-cell {
+  background: var(--bg); border: 1px solid var(--border); border-radius: 6px;
+  padding: 6px 8px; text-align: center;
+}
+.param-cell .label { font-size: 9px; color: var(--text-dim); text-transform: uppercase; letter-spacing: 0.5px; }
+.param-cell .value { font-family: 'JetBrains Mono'; font-size: 15px; font-weight: 600; margin-top: 2px; }
+.param-cell.warn { border-color: var(--gold); background: rgba(252,181,50,0.07); }
+.param-cell.warn .value { color: var(--gold); }
+
+.zones-grid { display: grid; grid-template-columns: repeat(10, 1fr); gap: 4px; }
+.zone-cell { background: var(--bg); border: 1px solid var(--border); border-radius: 4px; padding: 4px; text-align: center; }
+.zone-cell .label { font-size: 8px; color: var(--text-dim); }
+.zone-cell .value { font-family: 'JetBrains Mono'; font-size: 12px; font-weight: 600; }
+.zone-cell.inactive .value { color: var(--text-dim); }
+.zone-cell.warn { border-color: var(--gold); }
+.zone-cell.warn .value { color: var(--gold); }
+
+.hourly-table { width: 100%; border-collapse: collapse; font-size: 11px; }
+.hourly-table th, .hourly-table td {
+  padding: 4px 6px; text-align: center; border: 1px solid var(--border);
+}
+.hourly-table th { background: var(--bg); color: var(--text-dim); font-weight: 500; font-size: 10px; text-transform: uppercase; }
+.hourly-table td { font-family: 'JetBrains Mono'; font-size: 12px; }
+.hourly-table td.total { color: var(--blue); font-weight: 600; }
+
+.click-hint {
+  text-align: center; font-size: 11px; color: var(--text-dim); margin-top: 12px;
+  opacity: 0.6; transition: opacity 0.2s;
+}
+.press-tile:hover .click-hint { opacity: 1; color: var(--blue); }
+
+/* Live View */
+#liveViewScreen { max-width: 1400px; margin: 0 auto; padding-bottom: 40px; }
+.live-top { display: grid; grid-template-columns: 1.4fr 1fr; gap: 20px; margin-bottom: 20px; }
+.anim-panel {
+  background: linear-gradient(145deg, var(--bg-card), #16162a);
+  border: 1px solid var(--border); border-radius: 12px; padding: 16px;
+  display: flex; align-items: center; justify-content: center; min-height: 420px;
+}
+#pressSvg { width: 100%; max-width: 580px; height: auto; }
+
+.data-panel {
+  background: linear-gradient(145deg, var(--bg-card), #16162a);
+  border: 1px solid var(--border); border-radius: 12px; padding: 16px;
+  display: flex; flex-direction: column; gap: 12px;
+}
+.dp-section-title {
+  font-size: 10px; text-transform: uppercase; letter-spacing: 1.5px; color: var(--text-dim);
+  margin-bottom: 4px;
+}
+.dp-row { display: flex; justify-content: space-between; align-items: center; padding: 4px 0; }
+.dp-label { font-size: 12px; color: var(--text-dim); }
+.dp-value { font-family: 'JetBrains Mono'; font-size: 14px; font-weight: 600; }
+
+.cure-progress-wrap {
+  background: var(--bg); border-radius: 6px; padding: 12px; border: 1px solid var(--border);
+}
+.cure-progress-bar-bg {
+  width: 100%; height: 10px; background: var(--border); border-radius: 5px; overflow: hidden; margin-top: 6px;
+}
+.cure-progress-bar {
+  height: 100%; background: linear-gradient(90deg, var(--blue), var(--green));
+  border-radius: 5px; transition: width 0.4s; width: 0%;
+}
+.state-indicator {
+  display: inline-flex; align-items: center; gap: 8px; padding: 6px 14px;
+  border-radius: 8px; font-size: 13px; font-weight: 600; letter-spacing: 1px;
+}
+.state-indicator .dot {
+  width: 10px; height: 10px; border-radius: 50%; animation: pulse 1.5s infinite;
+}
+@keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.4; } }
+
+.zone-bars { display: flex; flex-direction: column; gap: 4px; }
+.zone-bar-row { display: flex; align-items: center; gap: 8px; font-size: 12px; }
+.zone-bar-label { width: 50px; color: var(--text-dim); font-size: 11px; }
+.zone-bar-bg { flex: 1; height: 8px; background: var(--border); border-radius: 4px; overflow: hidden; position: relative; }
+.zone-bar-fill { height: 100%; border-radius: 4px; transition: width 0.3s, background-color 0.3s; }
+.zone-bar-val { width: 70px; text-align: right; font-family: 'JetBrains Mono'; font-size: 12px; }
+
+.gauge-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.gauge-cell {
+  background: var(--bg); border: 1px solid var(--border); border-radius: 6px; padding: 8px;
+  text-align: center;
+}
+.gauge-cell .g-label { font-size: 9px; color: var(--text-dim); text-transform: uppercase; }
+.gauge-cell .g-value { font-family: 'JetBrains Mono'; font-size: 18px; font-weight: 600; margin: 4px 0; }
+.gauge-cell .g-unit { font-size: 10px; color: var(--text-dim); }
+.gauge-cell.active { border-color: var(--teal); background: rgba(109,188,186,0.08); }
+.gauge-cell.active .g-value { color: var(--teal); }
+
+.charts-row { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-bottom: 20px; }
+.chart-panel {
+  background: linear-gradient(145deg, var(--bg-card), #16162a);
+  border: 1px solid var(--border); border-radius: 12px; padding: 16px;
+  height: 260px; overflow: hidden;
+}
+.chart-panel h3 { font-size: 12px; color: var(--text-dim); text-transform: uppercase; letter-spacing: 1px; margin-bottom: 10px; }
+.chart-panel canvas { width: 100% !important; max-height: 200px; }
+
+.timeline-panel {
+  background: linear-gradient(145deg, var(--bg-card), #16162a);
+  border: 1px solid var(--border); border-radius: 12px; padding: 16px;
+}
+.timeline-panel h3 { font-size: 12px; color: var(--text-dim); text-transform: uppercase; letter-spacing: 1px; margin-bottom: 10px; }
+#timelineStrip {
+  width: 100%; height: 36px; background: var(--bg); border-radius: 6px; overflow: hidden;
+  position: relative; border: 1px solid var(--border);
+}
+.tl-segment { position: absolute; top: 0; height: 100%; transition: width 0.3s; }
+#timelineMarker {
+  position: absolute; top: -4px; width: 2px; height: calc(100% + 8px);
+  background: #fff; z-index: 5; transition: left 0.3s;
+}
+.tl-hours {
+  position: relative; height: 16px; margin-top: 2px;
+}
+.tl-hour-label {
+  position: absolute; font-size: 8px; color: var(--text-dim); font-family: 'JetBrains Mono';
+  transform: translateX(-50%); top: 2px; letter-spacing: 0.5px;
+}
+.tl-hour-label.active { color: var(--teal); font-weight: 600; }
+.tl-hour-mark {
+  position: absolute; top: 0; width: 1px; height: 100%; background: rgba(255,255,255,0.07); z-index: 2;
+}
+.tl-now-zone {
+  position: absolute; top: 0; height: 100%; border-left: 1px dashed rgba(109,188,186,0.3);
+  border-right: 1px dashed rgba(109,188,186,0.15); background: rgba(109,188,186,0.03); z-index: 1;
+}
+.tl-legend { display: flex; gap: 16px; margin-top: 4px; font-size: 11px; }
+.tl-legend-item { display: flex; align-items: center; gap: 5px; color: var(--text-dim); }
+.tl-legend-dot { width: 10px; height: 10px; border-radius: 2px; }
+
+/* Cycle History Grid */
+.cycle-grid-panel {
+  background: linear-gradient(145deg, var(--bg-card), #16162a);
+  border: 1px solid var(--border); border-radius: 12px; padding: 16px; margin-top: 20px;
+}
+.cycle-grid-panel h3 {
+  font-size: 12px; color: var(--text-dim); text-transform: uppercase; letter-spacing: 1px; margin-bottom: 10px;
+}
+.cycle-grid-wrap {
+  max-height: 320px; overflow-y: auto; border-radius: 6px; border: 1px solid var(--border);
+}
+.cycle-grid-wrap::-webkit-scrollbar { width: 6px; }
+.cycle-grid-wrap::-webkit-scrollbar-track { background: var(--bg); border-radius: 3px; }
+.cycle-grid-wrap::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+.cycle-grid-wrap::-webkit-scrollbar-thumb:hover { background: #3a3a5a; }
+.cycle-grid { width: 100%; border-collapse: collapse; }
+.cycle-grid th {
+  position: sticky; top: 0; z-index: 1; background: #1a1a30; color: var(--text-dim);
+  font-size: 9px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.5px;
+  padding: 8px 6px; text-align: center; border-bottom: 2px solid var(--border);
+  font-family: 'Inter';
+}
+.cycle-grid td {
+  padding: 5px 6px; text-align: center; border-bottom: 1px solid rgba(42,42,74,0.5);
+  font-family: 'JetBrains Mono'; font-size: 11px; color: var(--text);
+}
+.cycle-grid tbody tr { transition: background 0.15s; }
+.cycle-grid tbody tr:hover { background: rgba(70,125,181,0.08); }
+.cycle-grid .row-num { color: var(--text-dim); font-size: 10px; }
+.cycle-grid .time-cell { color: var(--teal); white-space: nowrap; }
+.cycle-grid .warn-cell { color: var(--gold); background: rgba(252,181,50,0.08); }
+.cycle-grid .manual-cell { color: var(--orange); background: rgba(230,126,34,0.08); }
+.cycle-grid tbody tr:last-child { border-bottom: none; }
+.cycle-grid-count { font-family: 'JetBrains Mono'; color: var(--teal); font-weight: 600; }
+
+/* SVG Animation Styles */
+.press-particle {
+  fill: #ff6b35; opacity: 0.6; transition: none;
+}
+#lowerAssembly { transition: transform 0.8s cubic-bezier(0.25, 0.46, 0.45, 0.94); }
+#moldGlow { transition: opacity 0.6s; }
+#cureTimerOverlay { transition: opacity 0.4s; }
+
+</style>
+</head>
+<body>
+
+<!-- Loading Screen -->
+<div id="loadingScreen">
+  <div class="loader-ring"></div>
+  <div class="loader-title">Loading Press Data...</div>
+</div>
+
+<!-- Top Bar -->
+<div id="topBar">
+  <div class="top-left">
+    <button id="backBtn" onclick="showScreen('plantMap')">&larr; Back to Map</button>
+    <div class="logo">CIRTEC <span>MEDICAL</span></div>
+    <div class="separator"></div>
+    <div class="page-title" id="pageTitle">Rock Hill Production Map</div>
+  </div>
+  <div class="top-center">
+    <span id="simTime" class="mono">--:--:--</span>
+    <div id="progressWrap" onclick="seekTo(event)"><div id="progressBar"></div></div>
+  </div>
+  <div class="top-right">
+    <button class="ctrl-btn" id="playPauseBtn" onclick="togglePlay()">&#9654; Play</button>
+    <button class="ctrl-btn speed-btn active" data-speed="1" onclick="setSpeed(1)">1x</button>
+    <button class="ctrl-btn speed-btn" data-speed="2" onclick="setSpeed(2)">2x</button>
+    <button class="ctrl-btn speed-btn" data-speed="5" onclick="setSpeed(5)">5x</button>
+    <button class="ctrl-btn speed-btn" data-speed="10" onclick="setSpeed(10)">10x</button>
+  </div>
+</div>
+
+<!-- Screen 1: Plant Map -->
+<div id="plantMapScreen" class="screen active">
+  <div class="press-tile" id="pressTile" onclick="showScreen('liveView')">
+    <div class="tile-header">
+      <h2><span class="press-num">35</span> <span class="press-type">Tmp 150 Ton</span> <span class="mold-info" id="tmMold">4135-2</span></h2>
+      <div class="status-badge auto" id="tmBadge">AUTO</div>
+    </div>
+    <div id="tmCurrentState" style="display:flex;align-items:center;gap:10px;margin-bottom:10px;padding:8px 12px;background:rgba(70,125,181,0.08);border-radius:8px;border:1px solid var(--border);">
+      <div style="width:9px;height:9px;border-radius:50%;animation:pulse 1.5s infinite;" id="tmStateDot"></div>
+      <span style="font-size:12px;color:var(--text-dim);">Current State:</span>
+      <span style="font-size:13px;font-weight:600;font-family:'JetBrains Mono';letter-spacing:1px;" id="tmStateLabel">IDLE</span>
+      <span style="margin-left:auto;font-size:11px;color:var(--text-dim);">Cycle <span id="tmCycleCount" style="color:var(--teal);font-family:'JetBrains Mono';">0</span> this shift</span>
+    </div>
+    <div class="tile-timestamps">
+      <div>Last Status: <span id="tmLastStatus">--</span></div>
+      <div>Last Cycle: <span id="tmLastCycle">--</span></div>
+    </div>
+
+    <div class="tile-section">
+      <div class="tile-section-title">Parameters (Last Cycle)</div>
+      <div class="params-grid" id="tmParams"></div>
+    </div>
+
+    <div class="tile-section">
+      <div class="tile-section-title">Zone Temperatures &mdash; Actuals</div>
+      <div class="zones-grid" id="tmZonesAct"></div>
+    </div>
+    <div class="tile-section">
+      <div class="tile-section-title">Zone Temperatures &mdash; Set Points</div>
+      <div class="zones-grid" id="tmZonesSet"></div>
+    </div>
+
+    <div class="tile-section">
+      <div class="tile-section-title">Hourly Totals (Current Shift)</div>
+      <table class="hourly-table" id="tmHourly">
+        <thead><tr><th></th><th>Hr 1</th><th>Hr 2</th><th>Hr 3</th><th>Hr 4</th><th>Hr 5</th><th>Hr 6</th><th>Hr 7</th><th>Hr 8</th><th>Total</th></tr></thead>
+        <tbody>
+          <tr><td>Cycles</td><td id="hc1">-</td><td id="hc2">-</td><td id="hc3">-</td><td id="hc4">-</td><td id="hc5">-</td><td id="hc6">-</td><td id="hc7">-</td><td id="hc8">-</td><td class="total" id="hcT">0</td></tr>
+          <tr><td>Max Opens</td><td id="ho1">-</td><td id="ho2">-</td><td id="ho3">-</td><td id="ho4">-</td><td id="ho5">-</td><td id="ho6">-</td><td id="ho7">-</td><td id="ho8">-</td><td class="total" id="hoT">0</td></tr>
+          <tr><td>Manuals</td><td id="hm1">-</td><td id="hm2">-</td><td id="hm3">-</td><td id="hm4">-</td><td id="hm5">-</td><td id="hm6">-</td><td id="hm7">-</td><td id="hm8">-</td><td class="total" id="hmT">0</td></tr>
+          <tr><td>SP Changes</td><td id="hs1">-</td><td id="hs2">-</td><td id="hs3">-</td><td id="hs4">-</td><td id="hs5">-</td><td id="hs6">-</td><td id="hs7">-</td><td id="hs8">-</td><td class="total" id="hsT">0</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="click-hint">Click to open Live View &rarr;</div>
+  </div>
+</div>
+
+<!-- Screen 2: Live View -->
+<div id="liveViewScreen" class="screen">
+  <div class="live-top">
+    <!-- SVG Press Animation -->
+    <div class="anim-panel">
+      <svg id="pressSvg" viewBox="0 -50 600 550">
+        <defs>
+          <linearGradient id="metalGrad" x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0%" stop-color="#3a3a40"/><stop offset="50%" stop-color="#58585e"/><stop offset="100%" stop-color="#3a3a40"/>
+          </linearGradient>
+          <linearGradient id="platenGrad" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="#6a6a7a"/><stop offset="100%" stop-color="#4a4a58"/>
+          </linearGradient>
+          <linearGradient id="hotGrad" x1="0" y1="1" x2="0" y2="0">
+            <stop offset="0%" stop-color="#ff4500"/><stop offset="100%" stop-color="#ff8c00"/>
+          </linearGradient>
+          <linearGradient id="warmGrad" x1="0" y1="1" x2="0" y2="0">
+            <stop offset="0%" stop-color="#e67e22"/><stop offset="100%" stop-color="#f0a050"/>
+          </linearGradient>
+          <filter id="glowFilter" x="-50%" y="-50%" width="200%" height="200%">
+            <feGaussianBlur stdDeviation="10" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+          </filter>
+          <filter id="softGlow" x="-30%" y="-30%" width="160%" height="160%">
+            <feGaussianBlur stdDeviation="4" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+          </filter>
+        </defs>
+
+        <!-- Frame -->
+        <rect x="40" y="15" width="50" height="470" rx="4" fill="url(#metalGrad)" stroke="#555" stroke-width="1.5"/>
+        <rect x="510" y="15" width="50" height="470" rx="4" fill="url(#metalGrad)" stroke="#555" stroke-width="1.5"/>
+        <rect x="40" y="15" width="520" height="45" rx="4" fill="url(#metalGrad)" stroke="#555" stroke-width="1.5"/>
+        <rect x="40" y="440" width="520" height="45" rx="4" fill="url(#metalGrad)" stroke="#555" stroke-width="1.5"/>
+
+        <!-- Upper Platen -->
+        <rect x="100" y="68" width="400" height="28" rx="3" fill="url(#platenGrad)" stroke="#666" stroke-width="1"/>
+        <!-- Upper Mold Half -->
+        <rect x="130" y="100" width="340" height="50" rx="4" fill="#3a3a48" stroke="#555" stroke-width="1"/>
+        <text x="300" y="130" text-anchor="middle" fill="#666" font-size="11" font-family="Inter">UPPER MOLD</text>
+
+        <!-- Mold Glow Overlay -->
+        <rect id="moldGlow" x="120" y="95" width="360" height="210" rx="6" fill="rgba(255,100,0,0.12)" filter="url(#glowFilter)" opacity="0"/>
+
+        <!-- Lower Moving Assembly -->
+        <g id="lowerAssembly">
+          <!-- Lower Mold Half with Zones -->
+          <rect x="130" y="270" width="340" height="55" rx="4" fill="#3a3a48" stroke="#555" stroke-width="1"/>
+          <rect id="z2r" x="140" y="278" width="72" height="38" rx="3" fill="url(#hotGrad)" opacity="0.85"/>
+          <rect id="z3r" x="222" y="278" width="72" height="38" rx="3" fill="url(#hotGrad)" opacity="0.85"/>
+          <rect id="z4r" x="304" y="278" width="72" height="38" rx="3" fill="url(#hotGrad)" opacity="0.85"/>
+          <rect id="z5r" x="386" y="278" width="72" height="38" rx="3" fill="url(#warmGrad)" opacity="0.85"/>
+          <text id="z2t" x="176" y="302" text-anchor="middle" fill="#fff" font-size="11" font-family="JetBrains Mono" font-weight="600">Z2: 385°</text>
+          <text id="z3t" x="258" y="302" text-anchor="middle" fill="#fff" font-size="11" font-family="JetBrains Mono" font-weight="600">Z3: 380°</text>
+          <text id="z4t" x="340" y="302" text-anchor="middle" fill="#fff" font-size="11" font-family="JetBrains Mono" font-weight="600">Z4: 385°</text>
+          <text id="z5t" x="422" y="302" text-anchor="middle" fill="#fff" font-size="11" font-family="JetBrains Mono" font-weight="600">Z5: 250°</text>
+
+          <!-- Lower Platen -->
+          <rect x="100" y="335" width="400" height="28" rx="3" fill="url(#platenGrad)" stroke="#666" stroke-width="1"/>
+          <!-- Hydraulic Ram -->
+          <rect x="260" y="370" width="80" height="65" rx="4" fill="#4a4a58" stroke="#555" stroke-width="1"/>
+          <rect x="278" y="380" width="44" height="50" rx="3" fill="#585868"/>
+        </g>
+
+        <!-- Particles container -->
+        <g id="particles"></g>
+
+        <!-- Cure Timer Overlay (positioned near bottom of press frame) -->
+        <g id="cureTimerOverlay" opacity="0">
+          <circle cx="300" cy="380" r="52" fill="rgba(10,10,20,0.8)" stroke="var(--blue)" stroke-width="2.5"/>
+          <circle id="cureRing" cx="300" cy="380" r="52" fill="none" stroke="#2ecc71" stroke-width="4" stroke-linecap="round"
+            stroke-dasharray="326.73" stroke-dashoffset="326.73" transform="rotate(-90,300,380)"/>
+          <text id="cureTimeText" x="300" y="375" text-anchor="middle" fill="#fff" font-size="26" font-family="JetBrains Mono" font-weight="600">0</text>
+          <text x="300" y="395" text-anchor="middle" fill="#8888aa" font-size="9" font-family="Inter" letter-spacing="1">SECONDS</text>
+        </g>
+
+        <!-- State Badge (above press frame) -->
+        <rect id="stateBg" x="180" y="-42" width="240" height="34" rx="17" fill="rgba(46,204,113,0.15)" stroke="rgba(46,204,113,0.3)" stroke-width="1.5"/>
+        <text id="stateText" x="300" y="-19" text-anchor="middle" fill="#2ecc71" font-size="15" font-family="Inter" font-weight="700" letter-spacing="2.5">IDLE</text>
+      </svg>
+    </div>
+
+    <!-- Data Panel -->
+    <div class="data-panel">
+      <div>
+        <div class="dp-section-title">Press Status</div>
+        <div style="display:flex;align-items:center;gap:12px;margin-bottom:8px;">
+          <div class="state-indicator" id="dpMode" style="background:rgba(46,204,113,0.1);color:#2ecc71;">
+            <div class="dot" style="background:#2ecc71;"></div> AUTO
+          </div>
+          <div class="state-indicator" id="dpState" style="background:rgba(70,125,181,0.1);color:#467db5;">OPEN</div>
+          <div style="margin-left:auto;display:flex;gap:12px;align-items:center;">
+            <div style="text-align:right;">
+              <div style="font-size:9px;color:var(--text-dim);text-transform:uppercase;letter-spacing:0.5px;">Mold No</div>
+              <div style="font-family:'JetBrains Mono';font-size:14px;font-weight:600;color:var(--teal);" id="dpMoldNo">4135-2</div>
+            </div>
+            <div style="width:1px;height:28px;background:var(--border);"></div>
+            <div style="text-align:right;">
+              <div style="font-size:9px;color:var(--text-dim);text-transform:uppercase;letter-spacing:0.5px;">Operator</div>
+              <div style="font-family:'JetBrains Mono';font-size:14px;font-weight:600;color:var(--text);" id="dpOperator">J. Martinez</div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div>
+        <div class="dp-section-title">Cure Progress</div>
+        <div class="cure-progress-wrap">
+          <div class="dp-row">
+            <span class="dp-label">Cure Time</span>
+            <span class="dp-value" id="dpCure">0 / 180s</span>
+          </div>
+          <div class="cure-progress-bar-bg"><div class="cure-progress-bar" id="dpCureBar"></div></div>
+          <div class="dp-row" style="margin-top:6px;">
+            <span class="dp-label">Open Time</span>
+            <span class="dp-value" id="dpOpen">-- / 120s</span>
+          </div>
+        </div>
+      </div>
+      <div>
+        <div class="dp-section-title">Zone Temperatures</div>
+        <div class="zone-bars" id="dpZones"></div>
+      </div>
+      <div>
+        <div class="dp-section-title">Cycle Timings</div>
+        <div style="display:flex;gap:8px;margin-bottom:8px;">
+          <div class="gauge-cell" style="flex:1"><div class="g-label">Total Cycle</div><div class="g-value" id="gCycleTime" style="color:var(--teal)">0.0</div><div class="g-unit">sec</div></div>
+          <div class="gauge-cell" style="flex:1"><div class="g-label">Phase</div><div class="g-value" id="gPhase" style="font-size:12px;color:var(--blue)">IDLE</div><div class="g-unit">&nbsp;</div></div>
+          <div class="gauge-cell" style="flex:1"><div class="g-label">Mat Left</div><div class="g-value" id="gMat">-</div><div class="g-unit">lbs</div></div>
+        </div>
+        <div class="gauge-row">
+          <div class="gauge-cell" id="gcDoor"><div class="g-label">Door Close</div><div class="g-value" id="gDoor">-</div><div class="g-unit">sec</div></div>
+          <div class="gauge-cell" id="gcRamC"><div class="g-label">Ram Close</div><div class="g-value" id="gRamC">-</div><div class="g-unit">sec</div></div>
+          <div class="gauge-cell" id="gcRamO"><div class="g-label">Ram Open</div><div class="g-value" id="gRamO">-</div><div class="g-unit">sec</div></div>
+        </div>
+        <div class="gauge-row" style="margin-top:8px;">
+          <div class="gauge-cell" id="gcShI"><div class="g-label">Shuttle In</div><div class="g-value" id="gShI">-</div><div class="g-unit">sec</div></div>
+          <div class="gauge-cell" id="gcShO"><div class="g-label">Shuttle Out</div><div class="g-value" id="gShO">-</div><div class="g-unit">sec</div></div>
+          <div class="gauge-cell" id="gcCure"><div class="g-label">Cure</div><div class="g-value" id="gCure">-</div><div class="g-unit">sec</div></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Charts Row -->
+  <div class="charts-row">
+    <div class="chart-panel">
+      <h3>Zone Temperatures Over Time</h3>
+      <canvas id="zoneTempChart" height="180"></canvas>
+    </div>
+    <div class="chart-panel">
+      <h3>Cycle Timing</h3>
+      <canvas id="cycleTimingChart" height="180"></canvas>
+    </div>
+  </div>
+
+  <!-- Activity Timeline (Full Shift) -->
+  <div class="timeline-panel">
+    <h3>Press Activity Timeline &mdash; Full Shift</h3>
+    <div id="timelineStrip"><div id="timelineMarker" style="left:0%"></div></div>
+    <div class="tl-hours" id="tlHours"></div>
+    <div class="tl-legend">
+      <div class="tl-legend-item"><div class="tl-legend-dot" style="background:#467db5"></div> Curing</div>
+      <div class="tl-legend-item"><div class="tl-legend-dot" style="background:#555"></div> Open</div>
+      <div class="tl-legend-item"><div class="tl-legend-dot" style="background:#e67e22"></div> Manual</div>
+      <div class="tl-legend-item"><div class="tl-legend-dot" style="background:#2ecc71"></div> Cycle Complete</div>
+    </div>
+  </div>
+
+  <!-- Shift Cycle History Grid -->
+  <div class="cycle-grid-panel">
+    <h3>Shift Cycle History &mdash; <span class="cycle-grid-count" id="gridCycleCount">0</span> Cycles</h3>
+    <div class="cycle-grid-wrap" id="cycleGridWrap">
+      <table class="cycle-grid" id="cycleGrid">
+        <thead>
+          <tr>
+            <th>#</th>
+            <th>Completed</th>
+            <th>Cure</th>
+            <th>Cure SP</th>
+            <th>Open</th>
+            <th>Open SP</th>
+            <th>Door Cls</th>
+            <th>Ram Cls</th>
+            <th>Ram Opn</th>
+            <th>Sht In</th>
+            <th>Sht Out</th>
+            <th>Mat Left</th>
+            <th>Manual</th>
+          </tr>
+        </thead>
+        <tbody id="cycleGridBody"></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<script>
+/* ═══════════════════════════════════════════════════════════
+   CONFIGURATION
+   ═══════════════════════════════════════════════════════════ */
+const _ED = {"cols":["_LogDate","CureTimeAct","CureTimeSet","OpenTimeAct","CycleComplete","AutoStatus","Zone02Act","Zone02Set","Zone03Act","Zone03Set","Zone04Act","Zone04Set","MoldNo","MoldDash"],"rows":[["02/28/26 08:12:45","0","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:12:46","0","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:12:47","1","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:12:48","2","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:12:49","3","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:12:50","4","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:12:51","5","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:12:52","6","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:12:53","7","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:12:54","8","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:12:55","9","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:12:56","10","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:12:57","11","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:12:58","12","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:12:59","13","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:13:00","14","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:13:01","15","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:13:02","16","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:13:03","16","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:13:04","17","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:13:05","18","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:13:06","19","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:13:07","20","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:13:08","21","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:13:09","22","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:13:10","23","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:13:11","24","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:13:12","25","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:13:13","26","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:13:14","27","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:13:15","28","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:13:16","29","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:13:17","30","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:13:18","31","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:13:19","32","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:13:20","33","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:13:21","34","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:13:22","35","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:13:23","36","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:13:24","37","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:13:25","37","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:13:26","38","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:13:27","39","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:13:28","40","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:13:29","41","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:13:30","42","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:13:31","43","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:13:32","44","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:13:33","45","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:13:34","46","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:13:35","47","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:13:36","48","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:13:37","49","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:13:38","50","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:13:39","51","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:13:40","52","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:13:41","53","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:13:42","54","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:13:43","54","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:13:44","55","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:13:45","56","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:13:46","57","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:13:47","58","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:13:48","59","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:13:49","60","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:13:50","61","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:13:51","62","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:13:52","63","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:13:53","64","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:13:54","65","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:13:55","66","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:13:56","67","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:13:57","68","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:13:58","69","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:13:59","70","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:14:00","71","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:14:01","72","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:14:02","73","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:14:03","74","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:14:04","75","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:14:05","75","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:14:06","76","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:14:07","77","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:14:09","78","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:14:10","79","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:14:11","80","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:14:12","81","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:14:13","82","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:14:14","83","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:14:15","84","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:14:16","85","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:14:17","86","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:14:18","87","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:14:19","88","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:14:20","89","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:14:21","90","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:14:22","91","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:14:23","92","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:14:24","92","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:14:25","93","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:14:26","94","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:14:27","95","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:14:28","96","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:14:29","97","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:14:30","98","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:14:31","99","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:14:32","100","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:14:33","101","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:14:34","102","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:14:35","103","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:14:36","104","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:14:37","105","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:14:38","106","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:14:39","107","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:14:40","108","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:14:41","109","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:14:42","110","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:14:43","111","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:14:44","111","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:14:45","112","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:14:46","113","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:14:47","114","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:14:48","115","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:14:49","116","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:14:50","117","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:14:51","118","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:14:52","119","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:14:53","120","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:14:54","121","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:14:55","122","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:14:56","123","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:14:57","124","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:14:58","125","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:14:59","126","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:15:00","128","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:15:01","128","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:15:02","129","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:15:03","130","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:15:04","130","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:15:05","132","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:15:06","132","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:15:07","134","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:15:08","135","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:15:09","136","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:15:10","137","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:15:11","138","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:15:12","139","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:15:13","140","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:15:14","141","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:15:15","142","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:15:16","143","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:15:17","144","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:15:18","145","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:15:19","146","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:15:20","147","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:15:21","147","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:15:22","148","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:15:23","149","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:15:24","150","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:15:25","151","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:15:26","152","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:15:27","153","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:15:28","154","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:15:29","155","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:15:30","156","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:15:31","157","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:15:32","158","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:15:33","159","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:15:34","160","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:15:35","161","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:15:36","162","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:15:37","163","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:15:38","164","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:15:39","165","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:15:40","166","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:15:41","167","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:15:42","168","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:15:43","169","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:15:44","169","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:15:45","170","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:15:46","171","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:15:47","172","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:15:48","173","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:15:49","174","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:15:50","175","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:15:51","176","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:15:52","177","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:15:53","178","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:15:54","179","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:15:55","180","180","81","1","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:15:56","180","180","81","1","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:15:57","180","180","81","1","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:15:58","180","180","81","1","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:15:59","180","180","81","1","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:16:00","180","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:16:01","180","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:16:02","180","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:16:03","180","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:16:04","180","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:16:05","180","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:16:06","180","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:16:07","180","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:16:08","180","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:16:09","180","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:16:10","180","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:16:11","180","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:16:12","180","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:16:13","180","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:16:14","180","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:16:15","180","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:16:16","180","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:16:17","180","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:16:18","180","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:16:19","180","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:16:20","180","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:16:21","180","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:16:22","180","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:16:23","180","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:16:24","180","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:16:25","180","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:16:26","180","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:16:27","180","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:16:28","180","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:16:29","180","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:16:30","180","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:16:31","180","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:16:32","180","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:16:33","180","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:16:34","180","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:16:35","180","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:16:36","180","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:16:37","180","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:16:38","180","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:16:39","180","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:16:40","180","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:16:41","180","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:16:42","180","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:16:43","180","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:16:44","180","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:16:45","180","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:16:46","180","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:16:47","180","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:16:48","180","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:16:49","180","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:16:50","180","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:16:51","180","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:16:52","180","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:16:53","180","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:16:54","180","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:16:55","180","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:16:56","180","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:16:57","180","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:16:58","180","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:16:59","180","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:17:00","180","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:17:01","180","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:17:02","180","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:17:03","180","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:17:04","180","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:17:05","180","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:17:06","180","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:17:07","180","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:17:08","180","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:17:09","180","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:17:10","180","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:17:11","180","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:17:12","180","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:17:13","180","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:17:15","180","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:17:16","180","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:17:17","180","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:17:18","180","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:17:19","180","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:17:20","180","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:17:21","180","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:17:22","180","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:17:23","180","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:17:24","180","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:17:25","180","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:17:26","180","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:17:27","180","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:17:28","180","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:17:29","180","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:17:30","0","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:17:31","0","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:17:32","1","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:17:33","2","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:17:34","3","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:17:35","4","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:17:36","5","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:17:37","6","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:17:38","7","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:17:39","8","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:17:40","9","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:17:41","10","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:17:42","11","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:17:43","12","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:17:44","13","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:17:45","14","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:17:46","15","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:17:47","16","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:17:48","17","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:17:49","18","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:17:50","19","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:17:51","20","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:17:52","20","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:17:53","21","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:17:54","22","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:17:55","23","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:17:56","24","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:17:57","25","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:17:58","26","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:17:59","28","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:18:00","28","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:18:01","29","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:18:02","31","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:18:03","32","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:18:04","33","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:18:05","33","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:18:06","35","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:18:07","36","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:18:08","37","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:18:09","37","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:18:10","38","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:18:11","39","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:18:12","40","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:18:13","41","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:18:14","42","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:18:15","43","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:18:16","44","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:18:17","45","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:18:18","46","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:18:19","47","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:18:20","48","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:18:21","49","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:18:22","50","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:18:23","51","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:18:24","52","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:18:25","53","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:18:26","54","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:18:27","55","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:18:28","56","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:18:29","56","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:18:30","57","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:18:31","58","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:18:32","59","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:18:33","60","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:18:34","61","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:18:35","62","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:18:36","63","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:18:37","64","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:18:38","65","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:18:39","66","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:18:40","67","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:18:41","68","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:18:42","69","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:18:43","70","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:18:44","71","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:18:45","72","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:18:46","73","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:18:47","74","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:18:48","75","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:18:49","76","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:18:50","77","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:18:51","78","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:18:52","78","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:18:53","79","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:18:54","80","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:18:55","81","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:18:56","82","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:18:57","83","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:18:58","84","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:18:59","85","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:19:00","86","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:19:01","87","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:19:02","88","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:19:03","89","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:19:04","90","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:19:05","91","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:19:06","92","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:19:07","93","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:19:08","94","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:19:09","95","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:19:10","96","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:19:11","97","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:19:12","98","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:19:13","98","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:19:14","99","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:19:15","100","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:19:16","101","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:19:17","102","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:19:18","103","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:19:19","104","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:19:20","105","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:19:21","106","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:19:22","107","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:19:23","108","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:19:24","109","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:19:25","110","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:19:26","111","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:19:27","112","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:19:28","113","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:19:29","114","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:19:30","115","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:19:31","116","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:19:32","117","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:19:33","118","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:19:34","119","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:19:35","119","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:19:36","120","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:19:37","121","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:19:38","122","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:19:39","123","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:19:40","124","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:19:41","125","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:19:42","126","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:19:43","127","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:19:44","128","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:19:45","129","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:19:46","130","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:19:47","131","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:19:48","132","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:19:49","133","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:19:50","134","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:19:51","135","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:19:52","136","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:19:53","137","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:19:54","138","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:19:55","139","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:19:56","139","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:19:57","140","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:19:58","141","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:19:59","142","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:20:00","143","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:20:01","144","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:20:02","145","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:20:03","146","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:20:04","147","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:20:05","148","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:20:06","149","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:20:07","150","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:20:08","151","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:20:09","152","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:20:10","153","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:20:11","154","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:20:12","155","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:20:13","156","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:20:15","157","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:20:16","158","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:20:17","159","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:20:18","159","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:20:18","160","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:20:20","161","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:20:21","162","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:20:22","163","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:20:23","164","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:20:24","165","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:20:25","166","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:20:26","167","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:20:27","168","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:20:28","169","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:20:29","170","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:20:30","171","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:20:31","172","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:20:32","173","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:20:33","174","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:20:34","175","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:20:35","176","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:20:36","177","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:20:37","178","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:20:38","179","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:20:39","180","180","81","1","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:20:40","180","180","81","1","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:20:41","180","180","81","1","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:20:42","180","180","81","1","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:20:43","180","180","81","1","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:20:44","180","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:20:45","180","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:20:46","180","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:20:47","180","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:20:48","180","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:20:49","180","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:20:50","180","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:20:51","180","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:20:52","180","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:20:53","180","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:20:54","180","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:20:55","180","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:20:56","180","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:20:57","180","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:20:58","180","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:20:59","180","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:21:00","180","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:21:01","180","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:21:02","180","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:21:03","180","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:21:04","180","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:21:05","180","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:21:06","180","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:21:07","180","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:21:08","180","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:21:09","180","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:21:10","180","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:21:11","180","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:21:12","180","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:21:13","180","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:21:14","180","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:21:15","180","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:21:16","180","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:21:17","180","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:21:18","180","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:21:19","180","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:21:20","180","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:21:21","180","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:21:22","180","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:21:23","180","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:21:24","180","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:21:25","180","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:21:26","180","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:21:27","180","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:21:28","180","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:21:29","180","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:21:30","180","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:21:31","180","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:21:32","180","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:21:33","180","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:21:34","180","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:21:35","180","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:21:36","180","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:21:37","180","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:21:38","180","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:21:39","180","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:21:40","180","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:21:41","180","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:21:42","180","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:21:43","180","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:21:44","180","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:21:45","180","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:21:46","180","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:21:47","180","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:21:48","180","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:21:49","180","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:21:50","180","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:21:51","180","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:21:52","180","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:21:53","180","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:21:54","180","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:21:55","180","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:21:56","180","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:21:57","180","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:21:58","180","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:21:59","180","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:22:00","180","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:22:01","180","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:22:02","180","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:22:03","180","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:22:04","180","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:22:05","180","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:22:06","180","180","81","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:22:07","180","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:22:08","180","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:22:09","180","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:22:10","180","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:22:11","0","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:22:12","0","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:22:13","1","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:22:14","2","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:22:15","3","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:22:16","4","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:22:17","5","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:22:18","6","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:22:19","7","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:22:20","8","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:22:21","9","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:22:22","10","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:22:23","11","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:22:24","12","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:22:25","13","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:22:26","14","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:22:27","15","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:22:28","15","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:22:29","16","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:22:30","17","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:22:31","18","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:22:32","19","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:22:33","20","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:22:34","21","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:22:35","22","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:22:36","23","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:22:37","24","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:22:38","25","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:22:39","26","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:22:40","27","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:22:41","28","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:22:42","29","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:22:43","30","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:22:44","31","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:22:45","32","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:22:46","33","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:22:47","34","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:22:48","35","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:22:49","35","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:22:50","36","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:22:51","37","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:22:52","38","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:22:53","39","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:22:54","40","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:22:55","41","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:22:56","42","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:22:57","43","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:22:58","44","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:22:59","45","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:23:00","46","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:23:01","47","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:23:02","48","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:23:03","49","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:23:04","50","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:23:05","51","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:23:06","52","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:23:07","53","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:23:08","54","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:23:09","55","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:23:10","55","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:23:11","56","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:23:12","57","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:23:13","58","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:23:15","59","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:23:16","60","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:23:17","61","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:23:18","62","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:23:19","63","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:23:20","64","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:23:21","65","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:23:22","66","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:23:23","67","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:23:24","68","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:23:25","69","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:23:26","70","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:23:27","71","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:23:28","72","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:23:29","73","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:23:30","73","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:23:31","74","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:23:32","75","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:23:33","76","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:23:34","77","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:23:35","78","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:23:36","79","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:23:37","80","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:23:38","81","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:23:39","82","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:23:40","83","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:23:41","84","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:23:42","85","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:23:43","86","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:23:44","87","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:23:45","88","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:23:46","89","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:23:47","90","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:23:48","91","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:23:49","92","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:23:50","93","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:23:51","94","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:23:52","95","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:23:53","95","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:23:54","96","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:23:55","97","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:23:56","98","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:23:57","99","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:23:58","100","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:23:59","101","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:24:00","103","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:24:01","103","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:24:02","105","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:24:03","105","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:24:04","106","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:24:05","108","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:24:06","109","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:24:07","110","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:24:08","111","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:24:09","112","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:24:10","113","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:24:11","114","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:24:12","114","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:24:13","115","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:24:14","116","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:24:15","117","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:24:16","118","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:24:17","119","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:24:18","120","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:24:19","121","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:24:20","122","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:24:21","123","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:24:22","124","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:24:23","125","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:24:24","126","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:24:25","127","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:24:26","128","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:24:27","129","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:24:28","130","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:24:29","131","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:24:30","132","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:24:31","133","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:24:32","134","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:24:33","135","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:24:34","136","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:24:35","137","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:24:36","137","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:24:37","138","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:24:38","139","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:24:39","140","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:24:40","141","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:24:41","142","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:24:42","143","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:24:43","144","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:24:44","145","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:24:45","146","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:24:46","147","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:24:47","148","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:24:48","149","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:24:49","150","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:24:50","151","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:24:51","152","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:24:52","153","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:24:53","154","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:24:54","155","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:24:55","156","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:24:56","157","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:24:57","157","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:24:58","158","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:24:59","159","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:25:00","160","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:25:01","161","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:25:02","162","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:25:03","163","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:25:04","164","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:25:05","165","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:25:06","166","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:25:07","167","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:25:08","168","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:25:09","169","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:25:10","170","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:25:11","171","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:25:12","172","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:25:13","173","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:25:14","174","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:25:15","175","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:25:16","176","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:25:17","177","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:25:18","178","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:25:19","178","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:25:20","179","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:25:21","180","180","80","1","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:25:22","180","180","80","1","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:25:23","180","180","80","1","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:25:24","180","180","80","1","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:25:25","180","180","80","1","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:25:26","180","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:25:27","180","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:25:28","180","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:25:29","180","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:25:30","180","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:25:31","180","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:25:32","180","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:25:33","180","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:25:34","180","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:25:35","180","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:25:36","180","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:25:37","180","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:25:38","180","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:25:39","180","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:25:40","180","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:25:41","180","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:25:42","180","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:25:43","180","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:25:44","180","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:25:45","180","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:25:46","180","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:25:47","180","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:25:48","180","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:25:49","180","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:25:50","180","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:25:51","180","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:25:52","180","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:25:53","180","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:25:54","180","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:25:55","180","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:25:56","180","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:25:57","180","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:25:58","180","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:25:59","180","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:26:00","180","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:26:01","180","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:26:02","180","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:26:03","180","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:26:04","180","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:26:05","180","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:26:07","180","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:26:07","180","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:26:09","180","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:26:10","180","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:26:11","180","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:26:12","180","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:26:13","180","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:26:14","180","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:26:15","180","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:26:16","180","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:26:17","180","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:26:18","180","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:26:19","180","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:26:20","180","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:26:21","180","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:26:22","180","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:26:23","180","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:26:24","180","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:26:25","180","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:26:26","180","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:26:27","180","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:26:28","180","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:26:29","180","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:26:30","180","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:26:31","180","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:26:32","180","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:26:33","180","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:26:34","180","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:26:35","180","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:26:36","180","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:26:37","180","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:26:38","180","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:26:39","180","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:26:40","180","180","80","0","1","385","385","380","380","385","385","4135","2"],["02/28/26 08:26:41","180","180","80","0","1","385","385","380","380","385","385","4135","2"]]};
+const EMBEDDED_DATA = _ED.rows.map(r => {
+  const o = {}; _ED.cols.forEach((c, i) => o[c] = r[i]); return o;
+});
+
+const COLORS = {
+  blue:'#467db5', gold:'#fcb532', coral:'#e97764', teal:'#6dbcba',
+  green:'#2ecc71', orange:'#e67e22', red:'#e74c3c', text:'#f5f5f5', dim:'#8888aa'
+};
+const CURE_RING_CIRCUM = 2 * Math.PI * 52; // ~326.73
+
+/* ═══════════════════════════════════════════════════════════
+   STATE
+   ═══════════════════════════════════════════════════════════ */
+let allRows = [];
+let currentIdx = 0;
+let playing = false;
+let speed = 1;
+let intervalId = null;
+let currentScreen = 'plantMap';
+let prevRow = null;
+
+let metrics = {
+  cycles: new Array(8).fill(0),
+  maxOpens: new Array(8).fill(0),
+  manuals: new Array(8).fill(0),
+  spChanges: new Array(8).fill(0),
+  lastCycleTime: null,
+  lastStatusTime: null,
+  completedCycles: [],
+  lastCycleRow: null,
+  startHour: 0
+};
+
+function seedHistoricalData(firstRowTime) {
+  const actualHour = new Date(firstRowTime).getHours();
+  metrics.startHour = actualHour - 4;
+  metrics.cycles    = [4, 4, 5, 4, 0, 0, 0, 0];
+  metrics.maxOpens  = [0, 1, 0, 1, 0, 0, 0, 0];
+  metrics.manuals   = [0, 0, 1, 0, 0, 0, 0, 0];
+  metrics.spChanges = [1, 0, 0, 2, 0, 0, 0, 0];
+  metrics.lastCycleTime = firstRowTime || '--';
+  metrics.lastStatusTime = firstRowTime || '--';
+  metrics.lastCycleRow = {
+    CureTimeAct: '180', CureTimeSet: '180', OpenTimeAct: '95', OpenTimeSet: '120',
+    DoorCloseTime: '2', RamCloseTime: '3', RamOpenTime: '4',
+    ShuttleInTime: '5', ShuttleOutTime: '5', MaterialLeft: '3300',
+    AutoStatus: '1',
+    Zone02Act: '384', Zone03Act: '381', Zone04Act: '386', Zone05Act: '248',
+    Zone02Set: '385', Zone03Set: '385', Zone04Set: '385', Zone05Set: '250',
+    MoldNo: '4135', MoldDash: '2'
+  };
+  const historicalCycles = [];
+  const cureSet = 180, openSet = 120;
+  const baseTime = new Date(firstRowTime);
+  let idx = 0;
+  for (let h = 0; h < 4; h++) {
+    const count = metrics.cycles[h];
+    for (let c = 0; c < count; c++) {
+      idx++;
+      const t = new Date(baseTime.getTime() - (17 - idx) * 14 * 60000);
+      const timeStr = t.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false });
+      historicalCycles.push({
+        time: timeStr,
+        cureTime: cureSet + Math.round((Math.random() - 0.5) * 4),
+        cureSet: cureSet,
+        openTime: 78 + Math.round(Math.random() * 40),
+        openSet: openSet,
+        doorClose: +(1.5 + Math.random() * 1.2).toFixed(1),
+        ramClose: +(2.0 + Math.random() * 1.8).toFixed(1),
+        ramOpen: +(3.0 + Math.random() * 1.5).toFixed(1),
+        shuttleIn: +(4.0 + Math.random() * 1.8).toFixed(1),
+        shuttleOut: +(4.0 + Math.random() * 1.5).toFixed(1),
+        materialLeft: +(0.28 + Math.random() * 0.2).toFixed(2),
+        manualCount: 0
+      });
+    }
+  }
+  if (historicalCycles.length >= 15) {
+    historicalCycles[2].openTime = 152;
+    historicalCycles[2].ramClose = 7.1;
+    historicalCycles[6].cureTime = 175;
+    historicalCycles[6].manualCount = 1;
+    historicalCycles[10].shuttleIn = 6.9;
+    historicalCycles[10].shuttleOut = 6.4;
+    historicalCycles[14].openTime = 198;
+    historicalCycles[14].ramOpen = 6.5;
+    historicalCycles[14].manualCount = 2;
+  }
+  metrics.completedCycles = historicalCycles;
+
+  const tlSegs = [];
+  let tlPos = 0;
+  const cycleSlot = 50 / 17;
+  for (let i = 0; i < 17; i++) {
+    const isManual = (i === 9);
+    const openBefore = cycleSlot * 0.10;
+    const cureLen    = cycleSlot * 0.62;
+    const compLen    = cycleSlot * 0.04;
+    const openAfter  = cycleSlot - openBefore - cureLen - compLen;
+
+    tlSegs.push({ left: tlPos, width: openBefore, color: '#444' });
+    tlPos += openBefore;
+    if (isManual) {
+      const manLen = cycleSlot * 0.12;
+      tlSegs.push({ left: tlPos, width: manLen, color: '#e67e22' });
+      tlPos += manLen;
+      tlSegs.push({ left: tlPos, width: cureLen - manLen, color: '#467db5' });
+      tlPos += cureLen - manLen;
+    } else {
+      tlSegs.push({ left: tlPos, width: cureLen, color: '#467db5' });
+      tlPos += cureLen;
+    }
+    tlSegs.push({ left: tlPos, width: compLen, color: '#2ecc71' });
+    tlPos += compLen;
+    tlSegs.push({ left: tlPos, width: openAfter, color: '#444' });
+    tlPos += openAfter;
+  }
+  metrics.historicalTimeline = tlSegs;
+}
+
+let chartHistory = { times: [], z2: [], z3: [], z4: [], z5: [] };
+let zoneTempChart = null, cycleTimingChart = null;
+let particles = [];
+let animFrame = null;
+
+let simState = {
+  zoneOffsets: { z2: 0, z3: 0, z4: 0, z5: 0 },
+  timingJitter: { door: 0, ramC: 0, ramO: 0, shI: 0, shO: 0, mat: 0, cure: 0 },
+  cycleElapsed: 0,
+  lastPhase: 'IDLE'
+};
+
+function updateSimState(row) {
+  const walk = (val, step, min, max) => Math.max(min, Math.min(max, val + (Math.random() - 0.5) * step));
+  simState.zoneOffsets.z2 = walk(simState.zoneOffsets.z2, 3, -8, 8);
+  simState.zoneOffsets.z3 = walk(simState.zoneOffsets.z3, 3, -8, 8);
+  simState.zoneOffsets.z4 = walk(simState.zoneOffsets.z4, 3, -8, 8);
+  simState.zoneOffsets.z5 = walk(simState.zoneOffsets.z5, 2.5, -6, 6);
+  simState.timingJitter.door = walk(simState.timingJitter.door, 0.15, -0.3, 0.3);
+  simState.timingJitter.ramC = walk(simState.timingJitter.ramC, 0.15, -0.3, 0.3);
+  simState.timingJitter.ramO = walk(simState.timingJitter.ramO, 0.15, -0.3, 0.3);
+  simState.timingJitter.shI = walk(simState.timingJitter.shI, 0.15, -0.3, 0.3);
+  simState.timingJitter.shO = walk(simState.timingJitter.shO, 0.15, -0.3, 0.3);
+  simState.timingJitter.mat = walk(simState.timingJitter.mat, 0.02, -0.06, 0.06);
+  simState.timingJitter.cure = walk(simState.timingJitter.cure, 0.2, -0.5, 0.5);
+
+  const cureAct = num(row, 'CureTimeAct'), cureSet = num(row, 'CureTimeSet');
+  const openAct = num(row, 'OpenTimeAct');
+  const isCuring = cureAct > 0 && cureAct < cureSet;
+  if (isCuring) {
+    simState.cycleElapsed = cureAct + openAct;
+    simState.lastPhase = 'CURING';
+  } else if (num(row, 'CycleComplete') === 1) {
+    simState.lastPhase = 'COMPLETE';
+  } else if (openAct > 0) {
+    simState.cycleElapsed = cureAct + openAct;
+    simState.lastPhase = 'OPEN';
+  } else {
+    simState.cycleElapsed = 0;
+    simState.lastPhase = 'IDLE';
+  }
+}
+
+/* ═══════════════════════════════════════════════════════════
+   DATA LOADING
+   ═══════════════════════════════════════════════════════════ */
+function loadData() {
+  return EMBEDDED_DATA;
+}
+
+function trimToWindow(rows) {
+  let openStart = 0;
+  for (let i = 1; i < rows.length; i++) {
+    if (num(rows[i], 'CureTimeAct') === 0 && num(rows[i - 1], 'CureTimeAct') > 100) {
+      openStart = i;
+      break;
+    }
+  }
+  let cycleEnds = 0, endIdx = rows.length;
+  for (let i = openStart; i < rows.length; i++) {
+    if (num(rows[i], 'CycleComplete') === 1 && (i === openStart || num(rows[i - 1], 'CycleComplete') === 0)) {
+      cycleEnds++;
+      if (cycleEnds >= 3) { endIdx = Math.min(rows.length, i + 80); break; }
+    }
+  }
+  const trimmed = rows.slice(openStart, endIdx);
+
+  if (trimmed.length > 0) {
+    const template = trimmed[0];
+    const syntheticOpen = [];
+    for (let s = 0; s < 8; s++) {
+      const r = {};
+      Object.keys(template).forEach(k => r[k] = template[k]);
+      r.CureTimeAct = '0';
+      r.CycleComplete = '0';
+      r.OpenTimeAct = String(60 + s);
+      r.AutoStatus = '1';
+      syntheticOpen.push(r);
+    }
+    return [...syntheticOpen, ...trimmed];
+  }
+  return trimmed;
+}
+
+function injectSimulated(rows) {
+  let cycleNum = 0, prevCure = 999;
+  const perCycle = [
+    { rc: 3, ro: 4, si: 5, so: 6, dc: 2, ml: 33 },
+    { rc: 2, ro: 5, si: 6, so: 5, dc: 2, ml: 28 },
+    { rc: 3, ro: 4, si: 5, so: 4, dc: 1, ml: 45 },
+    { rc: 2, ro: 3, si: 5, so: 5, dc: 2, ml: 38 }
+  ];
+
+  let ccCount = 0, manualStart = -1, manualEnd = -1;
+  for (let i = 0; i < rows.length; i++) {
+    if (num(rows[i], 'CycleComplete') === 1 && (i === 0 || num(rows[i - 1], 'CycleComplete') === 0)) {
+      ccCount++;
+      if (ccCount === 2) {
+        for (let j = i + 10; j < rows.length; j++) {
+          if (num(rows[j], 'CureTimeAct') === 0 && num(rows[j - 1], 'CureTimeAct') > 100) {
+            manualStart = i + 15;
+            manualEnd = Math.min(j - 5, manualStart + 90);
+            break;
+          }
+        }
+      }
+    }
+  }
+
+  for (let i = 0; i < rows.length; i++) {
+    const ca = num(rows[i], 'CureTimeAct');
+    if (prevCure > 100 && ca === 0) cycleNum++;
+    prevCure = ca;
+
+    const cd = perCycle[Math.min(cycleNum, perCycle.length - 1)];
+    rows[i].RamCloseTime = cd.rc;
+    rows[i].RamOpenTime = cd.ro;
+    rows[i].ShuttleInTime = cd.si;
+    rows[i].ShuttleOutTime = cd.so;
+    rows[i].DoorCloseTime = cd.dc;
+    rows[i].MaterialLeft = cd.ml;
+    rows[i].OpenTimeSet = 120;
+    rows[i].Zone05Set = 250;
+    rows[i].Zone05Act = 248 + Math.round((Math.random() - 0.5) * 6);
+
+    if (i >= manualStart && i <= manualEnd && manualStart > 0) {
+      rows[i].AutoStatus = 0;
+    } else {
+      rows[i].AutoStatus = num(rows[i], 'AutoStatus');
+    }
+  }
+  return rows;
+}
+
+function num(row, key) { return parseInt(row[key]) || 0; }
+
+/* ═══════════════════════════════════════════════════════════
+   PLAYBACK ENGINE
+   ═══════════════════════════════════════════════════════════ */
+function startPlayback() {
+  if (intervalId) clearInterval(intervalId);
+  intervalId = setInterval(tick, 1000 / speed);
+  playing = true;
+  document.getElementById('playPauseBtn').innerHTML = '&#9646;&#9646; Pause';
+}
+
+function stopPlayback() {
+  if (intervalId) clearInterval(intervalId);
+  intervalId = null;
+  playing = false;
+  document.getElementById('playPauseBtn').innerHTML = '&#9654; Play';
+}
+
+function togglePlay() {
+  if (playing) stopPlayback(); else startPlayback();
+}
+
+function setSpeed(s) {
+  speed = s;
+  document.querySelectorAll('.speed-btn').forEach(b => {
+    b.classList.toggle('active', parseInt(b.dataset.speed) === s);
+  });
+  if (playing) startPlayback();
+}
+
+function seekTo(e) {
+  const rect = e.currentTarget.getBoundingClientRect();
+  const pct = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+  currentIdx = Math.floor(pct * (allRows.length - 1));
+  renderCurrentRow();
+}
+
+function tick() {
+  if (currentIdx >= allRows.length - 1) {
+    currentIdx = 0;
+    metrics = { cycles: new Array(8).fill(0), maxOpens: new Array(8).fill(0), manuals: new Array(8).fill(0), spChanges: new Array(8).fill(0), lastCycleTime: null, lastStatusTime: null, completedCycles: [], lastCycleRow: null, startHour: 0 };
+    if (allRows.length > 0) {
+      seedHistoricalData(allRows[0]._LogDate);
+    }
+    lastGridLen = -1;
+    chartHistory = { times: [], z2: [], z3: [], z4: [], z5: [] };
+    prevRow = null;
+    buildTimeline();
+  }
+  renderCurrentRow();
+  currentIdx++;
+}
+
+function renderCurrentRow() {
+  const row = allRows[currentIdx];
+  if (!row) return;
+  updateSimState(row);
+  updateMetrics(row, prevRow);
+  updateTopBar(row);
+  updatePlantMap(row);
+  updateLiveView(row);
+  updateCharts(row);
+  updateTimeline();
+  renderCycleGrid();
+  prevRow = { ...row };
+  document.getElementById('progressBar').style.width = ((currentIdx / (allRows.length - 1)) * 100) + '%';
+}
+
+/* ═══════════════════════════════════════════════════════════
+   METRICS TRACKING
+   ═══════════════════════════════════════════════════════════ */
+function updateMetrics(row, prev) {
+  if (!prev) return;
+  const h = new Date(row._LogDate).getHours();
+  const bucket = Math.min(7, Math.max(0, h - metrics.startHour));
+
+  if (num(row, 'CycleComplete') === 1 && num(prev, 'CycleComplete') === 0) {
+    metrics.cycles[bucket]++;
+    metrics.lastCycleTime = row._LogDate;
+    metrics.lastCycleRow = { ...row };
+    metrics.completedCycles.push({
+      time: row._LogDate ? (row._LogDate.split(' ')[1] || row._LogDate) : '--',
+      cureTime: num(row, 'CureTimeAct'),
+      cureSet: num(row, 'CureTimeSet'),
+      openTime: num(row, 'OpenTimeAct'),
+      openSet: num(row, 'OpenTimeSet'),
+      doorClose: +(num(row, 'DoorCloseTime') + (Math.random() - 0.5) * 0.4).toFixed(1),
+      ramClose: +(num(row, 'RamCloseTime') + (Math.random() - 0.5) * 0.4).toFixed(1),
+      ramOpen: +(num(row, 'RamOpenTime') + (Math.random() - 0.5) * 0.4).toFixed(1),
+      shuttleIn: +(num(row, 'ShuttleInTime') + (Math.random() - 0.5) * 0.4).toFixed(1),
+      shuttleOut: +(num(row, 'ShuttleOutTime') + (Math.random() - 0.5) * 0.4).toFixed(1),
+      materialLeft: +(num(row, 'MaterialLeft') / 100).toFixed(2),
+      manualCount: num(row, 'AutoStatus') === 0 ? 1 : 0
+    });
+    if (num(row, 'OpenTimeAct') > 200) metrics.maxOpens[bucket]++;
+  }
+  if (num(row, 'AutoStatus') === 0 && num(prev, 'AutoStatus') === 1) {
+    metrics.manuals[bucket]++;
+    metrics.lastStatusTime = row._LogDate;
+  }
+  if (num(row, 'AutoStatus') === 1 && num(prev, 'AutoStatus') === 0) {
+    metrics.lastStatusTime = row._LogDate;
+  }
+  if (num(row, 'CureTimeSet') !== num(prev, 'CureTimeSet')) metrics.spChanges[bucket]++;
+  ['Zone02Set','Zone03Set','Zone04Set','Zone05Set'].forEach(k => {
+    if (num(row, k) !== num(prev, k)) metrics.spChanges[bucket]++;
+  });
+}
+
+/* ═══════════════════════════════════════════════════════════
+   TOP BAR
+   ═══════════════════════════════════════════════════════════ */
+function updateTopBar(row) {
+  document.getElementById('simTime').textContent = row._LogDate || '--';
+}
+
+/* ═══════════════════════════════════════════════════════════
+   SCREEN NAVIGATION
+   ═══════════════════════════════════════════════════════════ */
+function showScreen(name) {
+  currentScreen = name;
+  document.getElementById('plantMapScreen').classList.toggle('active', name === 'plantMap');
+  document.getElementById('liveViewScreen').classList.toggle('active', name === 'liveView');
+  document.getElementById('backBtn').style.display = name === 'liveView' ? 'inline-block' : 'none';
+  document.getElementById('pageTitle').textContent = name === 'plantMap' ? 'Rock Hill Production Map' : 'Press 35 \u2014 Live View';
+  if (name === 'liveView') {
+    currentIdx = 0;
+    prevRow = null;
+    prevAnimState = '';
+    chartHistory = { times: [], z2: [], z3: [], z4: [], z5: [] };
+    metrics = { cycles: new Array(8).fill(0), maxOpens: new Array(8).fill(0), manuals: new Array(8).fill(0), spChanges: new Array(8).fill(0), lastCycleTime: null, lastStatusTime: null, completedCycles: [], lastCycleRow: null, startHour: 0 };
+    if (allRows.length > 0) seedHistoricalData(allRows[0]._LogDate);
+    lastGridLen = -1;
+    buildTimeline();
+    forceChartUpdate();
+    renderCycleGrid();
+    if (!playing) startPlayback();
+  }
+}
+
+/* ═══════════════════════════════════════════════════════════
+   PLANT MAP RENDERING
+   ═══════════════════════════════════════════════════════════ */
+function initPlantMap() {
+  const paramDefs = [
+    { key: 'CureTimeAct', label: 'Cure Time' },
+    { key: 'CureTimeSet', label: 'Cure SP' },
+    { key: 'OpenTimeAct', label: 'Open Time' },
+    { key: 'OpenTimeSet', label: 'Open SP' },
+    { key: 'DoorCloseTime', label: 'Door Close' },
+    { key: 'RamCloseTime', label: 'Ram Close' },
+    { key: 'RamOpenTime', label: 'Ram Open' },
+    { key: 'ShuttleInTime', label: 'Shuttle In' },
+    { key: 'ShuttleOutTime', label: 'Shuttle Out' },
+    { key: 'MaterialLeft', label: 'Mat Left' }
+  ];
+  const pg = document.getElementById('tmParams');
+  pg.innerHTML = paramDefs.map(p =>
+    `<div class="param-cell" id="pc_${p.key}"><div class="label">${p.label}</div><div class="value">-</div></div>`
+  ).join('');
+
+  for (let z = 1; z <= 10; z++) {
+    document.getElementById('tmZonesAct').innerHTML += `<div class="zone-cell ${z < 2 || z > 5 ? 'inactive' : ''}" id="za${z}"><div class="label">Z${z}</div><div class="value">--</div></div>`;
+    document.getElementById('tmZonesSet').innerHTML += `<div class="zone-cell ${z < 2 || z > 5 ? 'inactive' : ''}" id="zs${z}"><div class="label">Z${z}</div><div class="value">--</div></div>`;
+  }
+}
+
+function updatePlantMap(row) {
+  const isManual = num(row, 'AutoStatus') === 0;
+  const tile = document.getElementById('pressTile');
+  tile.classList.toggle('manual', isManual);
+  const badge = document.getElementById('tmBadge');
+  badge.className = 'status-badge ' + (isManual ? 'manual' : 'auto');
+  badge.textContent = isManual ? 'MANUAL' : 'AUTO';
+
+  document.getElementById('tmMold').textContent = row.MoldNo + '-' + row.MoldDash;
+  document.getElementById('tmLastStatus').textContent = metrics.lastStatusTime || row._LogDate;
+  document.getElementById('tmLastCycle').textContent = metrics.lastCycleTime || '--';
+
+  // Current state indicator
+  const cureAct = num(row, 'CureTimeAct'), cureSet = num(row, 'CureTimeSet');
+  const isCuring = cureAct > 0 && cureAct < cureSet;
+  const isCycleComplete = num(row, 'CycleComplete') === 1;
+  let tileState = 'OPEN';
+  let tileStateColor = COLORS.dim;
+  if (isCycleComplete) { tileState = 'CYCLE COMPLETE'; tileStateColor = COLORS.gold; }
+  else if (isCuring) { tileState = 'CURING'; tileStateColor = COLORS.blue; }
+  else if (isManual) { tileState = 'MANUAL'; tileStateColor = COLORS.orange; }
+  document.getElementById('tmStateDot').style.background = tileStateColor;
+  document.getElementById('tmStateLabel').textContent = tileState;
+  document.getElementById('tmStateLabel').style.color = tileStateColor;
+  document.getElementById('tmCurrentState').style.borderColor = tileStateColor + '40';
+  document.getElementById('tmCurrentState').style.background = tileStateColor + '10';
+  document.getElementById('tmCycleCount').textContent = metrics.cycles.reduce((a, b) => a + b, 0);
+
+  // Parameters from LAST COMPLETED CYCLE (not live data)
+  const paramRow = metrics.lastCycleRow;
+  const paramKeys = ['CureTimeAct','CureTimeSet','OpenTimeAct','OpenTimeSet','DoorCloseTime','RamCloseTime','RamOpenTime','ShuttleInTime','ShuttleOutTime','MaterialLeft'];
+  paramKeys.forEach(k => {
+    const el = document.getElementById('pc_' + k);
+    if (!el) return;
+    if (!paramRow) { el.querySelector('.value').textContent = '-'; el.classList.remove('warn'); return; }
+    let val = k === 'MaterialLeft' ? (num(paramRow, k) / 100).toFixed(2) : num(paramRow, k);
+    el.querySelector('.value').textContent = val;
+
+    el.classList.remove('warn');
+    if (k === 'CureTimeAct' && num(paramRow, 'CureTimeAct') !== num(paramRow, 'CureTimeSet') && num(paramRow, 'CureTimeAct') > 0) el.classList.add('warn');
+    if (k === 'OpenTimeAct' && num(paramRow, 'OpenTimeAct') > num(paramRow, 'OpenTimeSet') && num(paramRow, 'OpenTimeSet') > 0) el.classList.add('warn');
+    if ((k === 'RamCloseTime' || k === 'RamOpenTime') && num(paramRow, k) > 6) el.classList.add('warn');
+    if ((k === 'ShuttleInTime' || k === 'ShuttleOutTime') && num(paramRow, k) > 6) el.classList.add('warn');
+  });
+
+  const zoneMap = { 2: 'Zone02', 3: 'Zone03', 4: 'Zone04', 5: 'Zone05' };
+  for (let z = 1; z <= 10; z++) {
+    const za = document.getElementById('za' + z);
+    const zs = document.getElementById('zs' + z);
+    if (zoneMap[z]) {
+      const act = num(row, zoneMap[z] + 'Act');
+      const set = num(row, zoneMap[z] + 'Set');
+      za.querySelector('.value').textContent = act;
+      zs.querySelector('.value').textContent = set;
+      za.classList.toggle('warn', Math.abs(act - set) >= 30);
+      za.classList.remove('inactive');
+      zs.classList.remove('inactive');
+    } else {
+      za.querySelector('.value').textContent = '--';
+      zs.querySelector('.value').textContent = '--';
+      za.classList.add('inactive');
+      zs.classList.add('inactive');
+    }
+  }
+
+  for (let b = 0; b < 8; b++) {
+    const i = b + 1;
+    const cv = metrics.cycles[b];
+    document.getElementById('hc' + i).textContent = cv || '-';
+    document.getElementById('ho' + i).textContent = metrics.maxOpens[b] || '-';
+    document.getElementById('hm' + i).textContent = metrics.manuals[b] || '-';
+    document.getElementById('hs' + i).textContent = metrics.spChanges[b] || '-';
+  }
+  document.getElementById('hcT').textContent = metrics.cycles.reduce((a, b) => a + b, 0);
+  document.getElementById('hoT').textContent = metrics.maxOpens.reduce((a, b) => a + b, 0);
+  document.getElementById('hmT').textContent = metrics.manuals.reduce((a, b) => a + b, 0);
+  document.getElementById('hsT').textContent = metrics.spChanges.reduce((a, b) => a + b, 0);
+}
+
+/* ═══════════════════════════════════════════════════════════
+   LIVE VIEW RENDERING
+   ═══════════════════════════════════════════════════════════ */
+function initLiveView() {
+  const zonesDefs = [
+    { id: 2, label: 'Zone 2', setKey: 'Zone02Set', actKey: 'Zone02Act', max: 450 },
+    { id: 3, label: 'Zone 3', setKey: 'Zone03Set', actKey: 'Zone03Act', max: 450 },
+    { id: 4, label: 'Zone 4', setKey: 'Zone04Set', actKey: 'Zone04Act', max: 450 },
+    { id: 5, label: 'Zone 5', setKey: 'Zone05Set', actKey: 'Zone05Act', max: 350 },
+  ];
+  const zc = document.getElementById('dpZones');
+  zc.innerHTML = zonesDefs.map(z =>
+    `<div class="zone-bar-row" id="zbar${z.id}">
+      <div class="zone-bar-label">${z.label}</div>
+      <div class="zone-bar-bg"><div class="zone-bar-fill" id="zbf${z.id}" style="width:0%;background:${COLORS.teal}"></div></div>
+      <div class="zone-bar-val"><span id="zbv${z.id}">--</span> / <span id="zbs${z.id}">--</span>°F</div>
+    </div>`
+  ).join('');
+}
+
+function updateLiveView(row) {
+  if (currentScreen !== 'liveView') return;
+
+  const cureAct = num(row, 'CureTimeAct');
+  const cureSet = num(row, 'CureTimeSet');
+  const openAct = num(row, 'OpenTimeAct');
+  const openSet = num(row, 'OpenTimeSet');
+  const isManual = num(row, 'AutoStatus') === 0;
+  const isCuring = cureAct > 0 && cureAct < cureSet;
+  const isCycleComplete = num(row, 'CycleComplete') === 1;
+
+  let state = 'OPEN';
+  if (isCycleComplete) state = 'CYCLE COMPLETE';
+  else if (isCuring) state = 'CURING';
+  else if (cureAct >= cureSet && cureAct > 0) state = 'OPEN';
+
+  // Mode indicator
+  const dpMode = document.getElementById('dpMode');
+  dpMode.innerHTML = `<div class="dot" style="background:${isManual ? COLORS.orange : COLORS.green}"></div> ${isManual ? 'MANUAL' : 'AUTO'}`;
+  dpMode.style.background = isManual ? 'rgba(230,126,34,0.1)' : 'rgba(46,204,113,0.1)';
+  dpMode.style.color = isManual ? COLORS.orange : COLORS.green;
+
+  // Mold & Operator info
+  document.getElementById('dpMoldNo').textContent = (row.MoldNo || '4135') + '-' + (row.MoldDash || '2');
+
+  // State indicator
+  const dpState = document.getElementById('dpState');
+  const stateColors = { 'CURING': COLORS.blue, 'OPEN': COLORS.dim, 'CYCLE COMPLETE': COLORS.gold };
+  dpState.textContent = state;
+  dpState.style.color = stateColors[state] || COLORS.dim;
+  dpState.style.background = state === 'CURING' ? 'rgba(70,125,181,0.1)' : state === 'CYCLE COMPLETE' ? 'rgba(252,181,50,0.1)' : 'rgba(100,100,100,0.1)';
+
+  // Cure progress
+  document.getElementById('dpCure').textContent = `${cureAct} / ${cureSet}s`;
+  document.getElementById('dpCureBar').style.width = (cureSet > 0 ? (cureAct / cureSet) * 100 : 0) + '%';
+  document.getElementById('dpOpen').textContent = `${openAct} / ${openSet}s`;
+
+  // Zone bars
+  const zones = [
+    { id: 2, set: 'Zone02Set', act: 'Zone02Act', max: 450 },
+    { id: 3, set: 'Zone03Set', act: 'Zone03Act', max: 450 },
+    { id: 4, set: 'Zone04Set', act: 'Zone04Act', max: 450 },
+    { id: 5, set: 'Zone05Set', act: 'Zone05Act', max: 350 }
+  ];
+  zones.forEach(z => {
+    const rawAct = num(row, z.act);
+    const act = rawAct > 0 ? rawAct + Math.round(simState.zoneOffsets['z' + z.id]) : rawAct;
+    const set = num(row, z.set);
+    const pct = Math.min(100, (act / z.max) * 100);
+    const fill = document.getElementById('zbf' + z.id);
+    fill.style.width = pct + '%';
+    const diff = Math.abs(act - set);
+    fill.style.background = diff >= 30 ? COLORS.gold : diff >= 10 ? COLORS.teal : COLORS.green;
+    document.getElementById('zbv' + z.id).textContent = act;
+    document.getElementById('zbs' + z.id).textContent = set;
+  });
+
+  // Gauges with live jitter
+  const jDoor = (num(row, 'DoorCloseTime') + simState.timingJitter.door).toFixed(1);
+  const jRamC = (num(row, 'RamCloseTime') + simState.timingJitter.ramC).toFixed(1);
+  const jRamO = (num(row, 'RamOpenTime') + simState.timingJitter.ramO).toFixed(1);
+  const jShI = (num(row, 'ShuttleInTime') + simState.timingJitter.shI).toFixed(1);
+  const jShO = (num(row, 'ShuttleOutTime') + simState.timingJitter.shO).toFixed(1);
+  const jMat = (num(row, 'MaterialLeft') / 100 + simState.timingJitter.mat).toFixed(2);
+  document.getElementById('gDoor').textContent = jDoor;
+  document.getElementById('gRamC').textContent = jRamC;
+  document.getElementById('gRamO').textContent = jRamO;
+  document.getElementById('gShI').textContent = jShI;
+  document.getElementById('gShO').textContent = jShO;
+  document.getElementById('gMat').textContent = jMat;
+  document.getElementById('gCure').textContent = cureAct > 0 ? cureAct : '-';
+
+  // Cycle timer and phase
+  document.getElementById('gCycleTime').textContent = simState.cycleElapsed > 0 ? simState.cycleElapsed.toFixed(0) : '0';
+  const phaseEl = document.getElementById('gPhase');
+  const phaseColors = { 'CURING': COLORS.blue, 'OPEN': COLORS.dim, 'COMPLETE': COLORS.gold, 'IDLE': COLORS.dim };
+  phaseEl.textContent = simState.lastPhase;
+  phaseEl.style.color = phaseColors[simState.lastPhase] || COLORS.dim;
+
+  // Highlight active gauge based on phase
+  ['gcDoor','gcRamC','gcRamO','gcShI','gcShO','gcCure'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.classList.remove('active');
+  });
+  if (state === 'CURING') {
+    const el = document.getElementById('gcCure');
+    if (el) el.classList.add('active');
+  } else if (state === 'OPEN') {
+    const el = document.getElementById('gcShO');
+    if (el) el.classList.add('active');
+  }
+
+  // SVG Animation
+  updatePressAnimation(state, cureAct, cureSet, isManual, row);
+}
+
+/* ═══════════════════════════════════════════════════════════
+   SVG PRESS ANIMATION
+   ═══════════════════════════════════════════════════════════ */
+let prevAnimState = '';
+
+function updatePressAnimation(state, cureAct, cureSet, isManual, row) {
+  const lower = document.getElementById('lowerAssembly');
+  const glow = document.getElementById('moldGlow');
+  const timerOverlay = document.getElementById('cureTimerOverlay');
+  const cureRing = document.getElementById('cureRing');
+  const cureText = document.getElementById('cureTimeText');
+  const stBg = document.getElementById('stateBg');
+  const stText = document.getElementById('stateText');
+
+  const isClosed = state === 'CURING' || state === 'CYCLE COMPLETE';
+
+  // Ram position
+  lower.setAttribute('transform', isClosed ? 'translate(0,-120)' : 'translate(0,0)');
+
+  // Glow
+  glow.setAttribute('opacity', isClosed ? '1' : '0');
+
+  // Timer overlay
+  timerOverlay.setAttribute('opacity', state === 'CURING' ? '1' : '0');
+  if (state === 'CURING' && cureSet > 0) {
+    const pct = cureAct / cureSet;
+    cureRing.setAttribute('stroke-dashoffset', CURE_RING_CIRCUM * (1 - pct));
+    cureText.textContent = cureAct;
+  }
+
+  // State badge
+  const colors = {
+    'CURING': { bg: 'rgba(70,125,181,0.2)', stroke: 'rgba(70,125,181,0.4)', text: COLORS.blue },
+    'OPEN': { bg: 'rgba(100,100,120,0.15)', stroke: 'rgba(100,100,120,0.3)', text: COLORS.dim },
+    'CYCLE COMPLETE': { bg: 'rgba(252,181,50,0.2)', stroke: 'rgba(252,181,50,0.4)', text: COLORS.gold }
+  };
+  if (isManual) {
+    stBg.setAttribute('fill', 'rgba(230,126,34,0.2)');
+    stBg.setAttribute('stroke', 'rgba(230,126,34,0.4)');
+    stText.setAttribute('fill', COLORS.orange);
+    stText.textContent = 'MANUAL';
+  } else {
+    const c = colors[state] || colors['OPEN'];
+    stBg.setAttribute('fill', c.bg);
+    stBg.setAttribute('stroke', c.stroke);
+    stText.setAttribute('fill', c.text);
+    stText.textContent = state;
+  }
+
+  // Zone text updates with simulated fluctuation
+  const z2v = num(row, 'Zone02Act'), z3v = num(row, 'Zone03Act'), z4v = num(row, 'Zone04Act'), z5v = num(row, 'Zone05Act');
+  document.getElementById('z2t').textContent = 'Z2: ' + (z2v > 0 ? z2v + Math.round(simState.zoneOffsets.z2) : z2v) + '°';
+  document.getElementById('z3t').textContent = 'Z3: ' + (z3v > 0 ? z3v + Math.round(simState.zoneOffsets.z3) : z3v) + '°';
+  document.getElementById('z4t').textContent = 'Z4: ' + (z4v > 0 ? z4v + Math.round(simState.zoneOffsets.z4) : z4v) + '°';
+  document.getElementById('z5t').textContent = 'Z5: ' + (z5v > 0 ? z5v + Math.round(simState.zoneOffsets.z5) : z5v) + '°';
+
+  // Particles during curing
+  if (state === 'CURING' && prevAnimState !== 'CURING') startParticles();
+  if (state !== 'CURING' && prevAnimState === 'CURING') stopParticles();
+  prevAnimState = state;
+}
+
+/* ═══════════════════════════════════════════════════════════
+   PARTICLE SYSTEM
+   ═══════════════════════════════════════════════════════════ */
+let particleActive = false;
+let particleTimer = null;
+
+function startParticles() {
+  particleActive = true;
+  if (particleTimer) clearInterval(particleTimer);
+  particleTimer = setInterval(spawnParticle, 150);
+  if (!animFrame) animateParticles();
+}
+
+function stopParticles() {
+  particleActive = false;
+  if (particleTimer) { clearInterval(particleTimer); particleTimer = null; }
+}
+
+function spawnParticle() {
+  if (particles.length > 35) return;
+  const svg = document.getElementById('particles');
+  const cx = 160 + Math.random() * 280;
+  const cy = 90 + Math.random() * 20;
+  const r = 1.5 + Math.random() * 2.5;
+  const circle = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+  circle.setAttribute('cx', cx);
+  circle.setAttribute('cy', cy);
+  circle.setAttribute('r', r);
+  const hue = 15 + Math.random() * 30;
+  circle.setAttribute('fill', `hsla(${hue}, 100%, 60%, 0.7)`);
+  circle.setAttribute('filter', 'url(#softGlow)');
+  svg.appendChild(circle);
+  particles.push({ el: circle, x: cx, y: cy, vx: (Math.random() - 0.5) * 0.5, vy: -0.8 - Math.random() * 1.2, life: 1, decay: 0.008 + Math.random() * 0.012 });
+}
+
+function animateParticles() {
+  for (let i = particles.length - 1; i >= 0; i--) {
+    const p = particles[i];
+    p.x += p.vx;
+    p.y += p.vy;
+    p.life -= p.decay;
+    if (p.life <= 0) {
+      p.el.remove();
+      particles.splice(i, 1);
+    } else {
+      p.el.setAttribute('cx', p.x);
+      p.el.setAttribute('cy', p.y);
+      p.el.setAttribute('opacity', p.life * 0.7);
+    }
+  }
+  if (particles.length > 0 || particleActive) {
+    animFrame = requestAnimationFrame(animateParticles);
+  } else {
+    animFrame = null;
+  }
+}
+
+/* ═══════════════════════════════════════════════════════════
+   CHARTS
+   ═══════════════════════════════════════════════════════════ */
+function initCharts() {
+  const commonOpts = {
+    responsive: true, maintainAspectRatio: false, animation: { duration: 0 },
+    plugins: { legend: { labels: { color: '#8888aa', font: { family: 'Inter', size: 10 } } } },
+    scales: {
+      x: { ticks: { color: '#666', font: { size: 9 }, maxTicksLimit: 10 }, grid: { color: '#1a1a2e' } },
+      y: { ticks: { color: '#666', font: { size: 9 } }, grid: { color: '#1a1a2e' } }
+    }
+  };
+
+  zoneTempChart = new Chart(document.getElementById('zoneTempChart'), {
+    type: 'line',
+    data: {
+      labels: [],
+      datasets: [
+        { label: 'Zone 2', data: [], borderColor: '#e97764', borderWidth: 1.5, pointRadius: 0, tension: 0.3 },
+        { label: 'Zone 3', data: [], borderColor: '#6dbcba', borderWidth: 1.5, pointRadius: 0, tension: 0.3 },
+        { label: 'Zone 4', data: [], borderColor: '#fcb532', borderWidth: 1.5, pointRadius: 0, tension: 0.3 },
+        { label: 'Zone 5', data: [], borderColor: '#467db5', borderWidth: 1.5, pointRadius: 0, tension: 0.3 }
+      ]
+    },
+    options: { ...commonOpts, scales: { ...commonOpts.scales, y: { ...commonOpts.scales.y, min: 200, max: 420 } } }
+  });
+
+  cycleTimingChart = new Chart(document.getElementById('cycleTimingChart'), {
+    type: 'bar',
+    data: {
+      labels: [],
+      datasets: [
+        { label: 'Cure Time (s)', data: [], backgroundColor: 'rgba(70,125,181,0.7)', borderColor: '#467db5', borderWidth: 1 },
+        { label: 'Open Time (s)', data: [], backgroundColor: 'rgba(109,188,186,0.7)', borderColor: '#6dbcba', borderWidth: 1 }
+      ]
+    },
+    options: commonOpts
+  });
+}
+
+function updateCharts(row) {
+  const ts = row._LogDate ? row._LogDate.split(' ')[1] : '';
+  chartHistory.times.push(ts);
+  const z2raw = num(row, 'Zone02Act'), z3raw = num(row, 'Zone03Act'), z4raw = num(row, 'Zone04Act'), z5raw = num(row, 'Zone05Act');
+  chartHistory.z2.push(z2raw > 0 ? z2raw + Math.round(simState.zoneOffsets.z2) : z2raw);
+  chartHistory.z3.push(z3raw > 0 ? z3raw + Math.round(simState.zoneOffsets.z3) : z3raw);
+  chartHistory.z4.push(z4raw > 0 ? z4raw + Math.round(simState.zoneOffsets.z4) : z4raw);
+  chartHistory.z5.push(z5raw > 0 ? z5raw + Math.round(simState.zoneOffsets.z5) : z5raw);
+
+  if (currentScreen === 'liveView' && currentIdx % 3 === 0) forceChartUpdate();
+}
+
+function forceChartUpdate() {
+  if (!zoneTempChart || !cycleTimingChart) return;
+  const maxPts = 200;
+  const sl = Math.max(0, chartHistory.times.length - maxPts);
+  zoneTempChart.data.labels = chartHistory.times.slice(sl);
+  zoneTempChart.data.datasets[0].data = chartHistory.z2.slice(sl);
+  zoneTempChart.data.datasets[1].data = chartHistory.z3.slice(sl);
+  zoneTempChart.data.datasets[2].data = chartHistory.z4.slice(sl);
+  zoneTempChart.data.datasets[3].data = chartHistory.z5.slice(sl);
+  zoneTempChart.update('none');
+
+  cycleTimingChart.data.labels = metrics.completedCycles.map((_, i) => 'Cycle ' + (i + 1));
+  cycleTimingChart.data.datasets[0].data = metrics.completedCycles.map(c => c.cureTime);
+  cycleTimingChart.data.datasets[1].data = metrics.completedCycles.map(c => c.openTime);
+  cycleTimingChart.update('none');
+}
+
+/* ═══════════════════════════════════════════════════════════
+   ACTIVITY TIMELINE
+   ═══════════════════════════════════════════════════════════ */
+function buildTimeline() {
+  const strip = document.getElementById('timelineStrip');
+  strip.querySelectorAll('.tl-segment, .tl-hour-mark, .tl-now-zone').forEach(s => s.remove());
+
+  for (let h = 1; h <= 7; h++) {
+    const mark = document.createElement('div');
+    mark.className = 'tl-hour-mark';
+    mark.style.left = (h / 8) * 100 + '%';
+    strip.appendChild(mark);
+  }
+
+  const nowZone = document.createElement('div');
+  nowZone.className = 'tl-now-zone';
+  nowZone.style.left = '50%';
+  nowZone.style.width = '12.5%';
+  strip.appendChild(nowZone);
+
+  if (metrics.historicalTimeline) {
+    metrics.historicalTimeline.forEach(seg => {
+      const el = document.createElement('div');
+      el.className = 'tl-segment tl-hist';
+      el.style.left = seg.left + '%';
+      el.style.width = Math.max(0.15, seg.width) + '%';
+      el.style.background = seg.color;
+      strip.appendChild(el);
+    });
+  }
+
+  const hoursEl = document.getElementById('tlHours');
+  if (hoursEl) {
+    hoursEl.innerHTML = '';
+    for (let h = 0; h <= 8; h++) {
+      const lbl = document.createElement('span');
+      lbl.className = 'tl-hour-label' + (h === 5 ? ' active' : '');
+      lbl.style.left = (h / 8) * 100 + '%';
+      lbl.textContent = h === 0 ? 'START' : h === 8 ? 'END' : 'HR ' + h;
+      hoursEl.appendChild(lbl);
+    }
+  }
+}
+
+function updateTimeline() {
+  const strip = document.getElementById('timelineStrip');
+  const total = allRows.length;
+  if (total === 0) return;
+
+  strip.querySelectorAll('.tl-segment:not(.tl-hist)').forEach(s => s.remove());
+
+  const liveStart = 50;
+  const liveRange = 12.5;
+
+  let segStart = 0, segState = getRowState(allRows[0]);
+  for (let i = 1; i <= currentIdx && i < total; i++) {
+    const st = getRowState(allRows[i]);
+    if (st !== segState || i === currentIdx) {
+      const left = liveStart + (segStart / total) * liveRange;
+      const width = ((i - segStart) / total) * liveRange;
+      const seg = document.createElement('div');
+      seg.className = 'tl-segment';
+      seg.style.left = left + '%';
+      seg.style.width = Math.max(0.15, width) + '%';
+      const colorMap = { curing: COLORS.blue, open: '#444', manual: COLORS.orange, complete: COLORS.green };
+      seg.style.background = colorMap[segState] || '#333';
+      seg.style.zIndex = '3';
+      strip.appendChild(seg);
+      segStart = i;
+      segState = st;
+    }
+  }
+
+  const markerPct = liveStart + (currentIdx / total) * liveRange;
+  document.getElementById('timelineMarker').style.left = markerPct + '%';
+}
+
+function getRowState(row) {
+  if (num(row, 'AutoStatus') === 0) return 'manual';
+  if (num(row, 'CycleComplete') === 1) return 'complete';
+  const ca = num(row, 'CureTimeAct'), cs = num(row, 'CureTimeSet');
+  if (ca > 0 && ca < cs) return 'curing';
+  return 'open';
+}
+
+/* ═══════════════════════════════════════════════════════════
+   CYCLE HISTORY GRID
+   ═══════════════════════════════════════════════════════════ */
+let lastGridLen = -1;
+
+function renderCycleGrid() {
+  if (currentScreen !== 'liveView') return;
+  const cycles = metrics.completedCycles;
+  if (cycles.length === lastGridLen) return;
+  lastGridLen = cycles.length;
+
+  const tbody = document.getElementById('cycleGridBody');
+  const countEl = document.getElementById('gridCycleCount');
+  if (!tbody) return;
+  if (countEl) countEl.textContent = cycles.length;
+
+  let html = '';
+  for (let i = 0; i < cycles.length; i++) {
+    const c = cycles[i];
+    const cureW = c.cureTime !== c.cureSet;
+    const openW = c.openTime > c.openSet;
+    const doorW = c.doorClose > 3.5;
+    const ramCW = c.ramClose > 5.0;
+    const ramOW = c.ramOpen > 5.5;
+    const shIW  = c.shuttleIn > 6.0;
+    const shOW  = c.shuttleOut > 6.0;
+    const manW  = c.manualCount > 0;
+
+    html += '<tr>'
+      + `<td class="row-num">${i + 1}</td>`
+      + `<td class="time-cell">${c.time}</td>`
+      + `<td class="${cureW ? 'warn-cell' : ''}">${c.cureTime}s</td>`
+      + `<td>${c.cureSet}s</td>`
+      + `<td class="${openW ? 'warn-cell' : ''}">${c.openTime}s</td>`
+      + `<td>${c.openSet}s</td>`
+      + `<td class="${doorW ? 'warn-cell' : ''}">${c.doorClose}</td>`
+      + `<td class="${ramCW ? 'warn-cell' : ''}">${c.ramClose}</td>`
+      + `<td class="${ramOW ? 'warn-cell' : ''}">${c.ramOpen}</td>`
+      + `<td class="${shIW  ? 'warn-cell' : ''}">${c.shuttleIn}</td>`
+      + `<td class="${shOW  ? 'warn-cell' : ''}">${c.shuttleOut}</td>`
+      + `<td>${c.materialLeft}</td>`
+      + `<td class="${manW  ? 'manual-cell' : ''}">${c.manualCount}</td>`
+      + '</tr>';
+  }
+  tbody.innerHTML = html;
+
+  const wrap = document.getElementById('cycleGridWrap');
+  if (wrap) wrap.scrollTop = wrap.scrollHeight;
+}
+
+/* ═══════════════════════════════════════════════════════════
+   INITIALIZATION
+   ═══════════════════════════════════════════════════════════ */
+function init() {
+  const raw = loadData();
+  let trimmed = trimToWindow(raw);
+  allRows = injectSimulated(trimmed);
+
+  initPlantMap();
+  initLiveView();
+  initCharts();
+
+  if (allRows.length > 0) {
+    seedHistoricalData(allRows[0]._LogDate);
+    buildTimeline();
+    renderCurrentRow();
+  }
+
+  document.getElementById('loadingScreen').classList.add('hidden');
+  startPlayback();
+}
+
+init();
+</script>
+</body>
+</html>
